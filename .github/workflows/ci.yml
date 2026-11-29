@@ -27,13 +27,12 @@ jobs:
           key: borders-${{ hashFiles('scripts/fetch-borders.ts', 'src/lib/data/paths.ts', 'src/lib/data/schemas.ts', 'pnpm-lock.yaml') }}
       - run: pnpm build
       # e2e serves this exact build instead of rebuilding (and refetching borders) itself.
+      # Tar preserves the standalone server's links and file permissions.
+      - run: tar -czf .next/standalone.tar.gz -C .next standalone
       - uses: actions/upload-artifact@v4
         with:
           name: build
-          path: |
-            .next/
-            !.next/cache/
-            public/data/borders/
+          path: .next/standalone.tar.gz
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -49,10 +48,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # `pnpm start` (the e2e webServer under CI) needs the .next output and the border snapshots.
+      # Restore the packaged server with its public assets and static chunks.
       - uses: actions/download-artifact@v4
         with:
           name: build
+          path: .next
+      - run: tar -xzf .next/standalone.tar.gz -C .next
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v4

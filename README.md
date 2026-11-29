@@ -52,7 +52,7 @@ pnpm data:borders # one-time: fetch + simplify the 22 historical border snapshot
 pnpm dev          # http://localhost:3000
 ```
 
-Requirements: Node.js 20+ (24 recommended) and pnpm 10. Countries and textures are committed; the historical border snapshots (a GPL-3.0 dataset) are downloaded and simplified by `pnpm data:borders`, which `pnpm build` runs automatically and `pnpm dev` needs once:
+Requirements: Node.js 22.22.1 or newer (Node.js 24 in CI) and pnpm 10. Countries and textures are committed; the historical border snapshots (a GPL-3.0 dataset) are downloaded and simplified by `pnpm data:borders`, which `pnpm build` runs automatically and `pnpm dev` needs once:
 
 ```bash
 pnpm data:all     # regenerate countries.json, the border snapshots and textures (network needed)
@@ -71,6 +71,8 @@ Any host that runs Next.js works. Set `WIKI_USER_AGENT` to something that identi
 ```
 WIKI_USER_AGENT="MyHistoryApp/1.0 (https://example.com; me@example.com)"
 ```
+
+For self-hosting, `pnpm build` packages `.next/standalone/` with public assets and browser scripts. Run `pnpm start` locally, or copy the entire standalone directory to the target host and run `node server.js` there. Set `HOSTNAME`, `PORT`, and `WIKI_USER_AGENT` in the server environment. Build on the target OS when deploying to a different platform.
 
 Behind your own reverse proxy (Nginx, Caddy), set `X-Real-IP` from the connection, so the Wikipedia proxy's rate limit sees the real client and a client cannot send its own. Without it, requests are not rate-limited at all:
 

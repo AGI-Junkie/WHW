@@ -39,6 +39,7 @@ export const ZH: Record<string, string> = {
   "since {year}": "始于{year}",
   Close: "关闭",
   "Some map data failed to load.": "部分地图数据加载失败。",
+  "Comparison borders failed to load.": "对比疆界加载失败。",
   Retry: "重试",
 
   // Quiz

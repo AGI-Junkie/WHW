@@ -1,6 +1,6 @@
 import type { BorderFeature } from "@/lib/data/schemas";
 
-type Ring = number[][];
+type Ring = [number, number][];
 
 /**
  * three-globe triangulates polygon caps with d3-geo, whose spherical convention is the reverse of
@@ -30,10 +30,10 @@ function rewindPolygon(rings: Ring[]): Ring[] {
 export function rewindFeature(feature: BorderFeature): BorderFeature {
   const g = feature.geometry;
   if (g.type === "Polygon") {
-    return { ...feature, geometry: { ...g, coordinates: rewindPolygon(g.coordinates as Ring[]) } };
+    return { ...feature, geometry: { ...g, coordinates: rewindPolygon(g.coordinates) } };
   }
   return {
     ...feature,
-    geometry: { ...g, coordinates: (g.coordinates as Ring[][]).map(rewindPolygon) },
+    geometry: { ...g, coordinates: g.coordinates.map(rewindPolygon) },
   };
 }

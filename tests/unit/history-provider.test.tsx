@@ -108,6 +108,19 @@ it.each(["resolve", "reject"])(
   },
 );
 
+it("clears a failed border load when returning to the already loaded snapshot", async () => {
+  vi.mocked(fetchSnapshot).mockImplementation(async (year) => {
+    if (year === 1914) throw new Error("1914 snapshot failed");
+    return [];
+  });
+  await mount();
+  await act(async () => history.dispatch({ type: "setYear", year: 1914 }));
+  expect(history.state.error?.source).toBe("snapshot");
+  await act(async () => history.dispatch({ type: "setYear", year: 1950 }));
+  expect(history.state.snapshotYear).toBe(1945);
+  expect(history.state.error).toBeNull();
+});
+
 it("plays a shared tour link without replacing the visitor's saved tour", async () => {
   window.localStorage.setItem("whw-my-tour-v1", JSON.stringify(["battle-of-hastings"]));
   window.history.replaceState(null, "", "/#t=fall-of-constantinople,apollo-11");

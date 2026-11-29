@@ -201,19 +201,30 @@ export const BorderPropertiesSchema = z.object({
 });
 export type BorderProperties = z.infer<typeof BorderPropertiesSchema>;
 
+const BorderPositionSchema = z.tuple([LngSchema, LatSchema]);
+const BorderRingSchema = z
+  .array(BorderPositionSchema)
+  .min(4)
+  .refine((ring) => {
+    const first = ring[0]!;
+    const last = ring.at(-1)!;
+    return first?.[0] === last?.[0] && first?.[1] === last?.[1];
+  }, "Border ring must close");
+const BorderPolygonSchema = z.array(BorderRingSchema).min(1);
+
 export const BorderFeatureSchema = z.object({
   type: z.literal("Feature"),
   properties: BorderPropertiesSchema,
-  geometry: z.object({
-    type: z.enum(["Polygon", "MultiPolygon"]),
-    coordinates: z.any(),
-  }),
+  geometry: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("Polygon"), coordinates: BorderPolygonSchema }),
+    z.object({ type: z.literal("MultiPolygon"), coordinates: z.array(BorderPolygonSchema).min(1) }),
+  ]),
 });
 export type BorderFeature = z.infer<typeof BorderFeatureSchema>;
 
 export const BorderSnapshotSchema = z.object({
   type: z.literal("FeatureCollection"),
-  features: z.array(BorderFeatureSchema),
+  features: z.array(BorderFeatureSchema).min(1),
 });
 export type BorderSnapshot = z.infer<typeof BorderSnapshotSchema>;
 

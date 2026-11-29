@@ -37,6 +37,23 @@ test("scrubbing the timeline swaps the border snapshot", async ({ page }) => {
   await expect(page.locator(".era")).toContainText(/borders of (3000|2000) BC/);
 });
 
+test("copying an event uses the current selection even with a stale address", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => sessionStorage.setItem("copiedLink", text) },
+    });
+  });
+  await page.goto("/#y=1482&e=elmina-castle&hide=war");
+  await expect(page.locator(".panel h2")).toHaveText("Elmina and the Atlantic slave trade");
+  await page.getByRole("button", { name: "Copy link", exact: true }).evaluate((button) => {
+    // Force the stale URL in the same browser task as the click.
+    window.history.replaceState(null, "", "#y=1453&e=fall-of-constantinople");
+    (button as HTMLButtonElement).click();
+  });
+  const copied = await page.evaluate(() => sessionStorage.getItem("copiedLink"));
+  expect(new URL(copied!).hash).toBe("#y=1482&e=elmina-castle&hide=war");
+});
+
 test("a story deep link opens the immersive view", async ({ page }) => {
   await page.goto("/#y=1453&e=fall-of-constantinople&s=1");
   await expect(page.getByRole("dialog", { name: /^Story: / })).toBeVisible();
@@ -173,6 +190,40 @@ test("compare mode overlays a second snapshot", async ({ page }) => {
   await expect(page.locator(".era")).toContainText("borders of 1945");
   await page.getByLabel("Compare borders").selectOption("1914");
   await expect(page.locator(".compare-key")).toContainText("1914");
+});
+
+test("comparison keeps its year selected when both maps use the same snapshot", async ({
+  page,
+}) => {
+  await page.goto("/#y=1950");
+  const compare = page.getByRole("combobox", { name: "Compare borders" });
+  await compare.selectOption("1914");
+  await expect(page.locator(".compare-key")).toHaveText(/1914/);
+  await page.goto("/#y=1914");
+  await expect(page.locator(".era")).toContainText("borders of 1914");
+  await expect(compare).toHaveValue("1914");
+  await expect(page.locator(".compare-key")).toBeHidden();
+  await page.goto("/#y=1950");
+  await expect(page.locator(".compare-key")).toHaveText(/1914/);
+});
+
+test("a failed comparison keeps its selection and can be retried", async ({ page }) => {
+  let failed = false;
+  await page.route("**/world_1914.geojson", (route) => {
+    if (failed) return route.continue();
+    failed = true;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/#y=1950");
+  const compare = page.getByRole("combobox", { name: "Compare borders" });
+  await expect(page.locator(".era")).toContainText("borders of 1945");
+  await compare.selectOption("1914");
+  const error = page.getByRole("alert").filter({ hasText: "Comparison borders failed to load." });
+  await expect(error).toBeVisible();
+  await expect(compare).toHaveValue("1914");
+  await error.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".compare-key")).toHaveText(/1914/);
+  await expect(error).toBeHidden();
 });
 
 test("a shared tour link plays as a shared tour", async ({ page }) => {

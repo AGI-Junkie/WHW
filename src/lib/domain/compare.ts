@@ -5,8 +5,8 @@ import type { GlobePath } from "@/lib/domain/globe-shapes";
 export function featureOutlines(features: readonly BorderFeature[], color: string): GlobePath[] {
   const out: GlobePath[] = [];
   features.forEach((f, i) => {
-    const coords = f.geometry.coordinates as number[][][] | number[][][][];
-    const rings = (f.geometry.type === "MultiPolygon" ? (coords as number[][][][]).flat(1) : coords) as number[][][];
+    const g = f.geometry;
+    const rings = g.type === "MultiPolygon" ? g.coordinates.flat(1) : g.coordinates;
     rings.forEach((ring, j) => {
       if (ring.length > 1) out.push({ id: `${i}:${j}`, points: ring, color });
     });
