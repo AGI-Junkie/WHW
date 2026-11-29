@@ -18,7 +18,10 @@ export default defineConfig({
         webServer: {
           command: process.env["CI"] ? "pnpm start" : "pnpm dev",
           url: "http://localhost:3000",
-          reuseExistingServer: true,
+          reuseExistingServer: !process.env["CI"],
+          ...(process.env["CI"]
+            ? { env: { HOSTNAME: "127.0.0.1", CONTENT_PROVIDER: "live" } }
+            : {}),
           timeout: 180_000,
         },
       }),
@@ -27,7 +30,9 @@ export default defineConfig({
       name: "chromium",
       use: {
         browserName: "chromium",
-        launchOptions: { args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+        launchOptions: {
+          args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+        },
       },
     },
   ],

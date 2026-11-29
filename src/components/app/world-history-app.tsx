@@ -21,6 +21,7 @@ import { battleArcs } from "@/lib/domain/battles";
 import { computeBadges } from "@/lib/domain/discovery";
 import { relatedEvents } from "@/lib/domain/related";
 import { storyFor } from "@/lib/domain/story";
+import { buildDeepLink } from "@/lib/domain/deep-link";
 import { featureOutlines } from "@/lib/domain/compare";
 import { QUIZ_ROUNDS } from "@/lib/domain/quiz";
 import { buildMyTour, MY_TOUR_ID, MY_TOUR_MAX, SHARED_TOUR_ID } from "@/lib/domain/my-tour";
@@ -130,9 +131,11 @@ function Shell() {
   }, [inAtlas]);
 
   // Compare mode: a second snapshot drawn as outlines over the current borders.
-  const [compare, setCompare] = useState<{ year: number; paths: GlobePath[] } | null>(null);
+  const [compare, setCompare] = useState<{ year: number; paths: GlobePath[] | null } | null>(null);
+  const [compareRetry, retryCompare] = useState(0);
+  const compareTarget = state.compareYear === state.snapshotYear ? null : state.compareYear;
   useEffect(() => {
-    const y = state.compareYear;
+    const y = compareTarget;
     if (y === null) return;
     let alive = true;
     fetchSnapshot(y)
@@ -140,12 +143,13 @@ function Shell() {
         (features) =>
           alive && setCompare({ year: y, paths: featureOutlines(features, COMPARE_COLOR) }),
       )
-      .catch(() => alive && dispatch({ type: "setCompare", year: null }));
+      .catch(() => alive && setCompare({ year: y, paths: null }));
     return () => {
       alive = false;
     };
-  }, [state.compareYear, dispatch]);
-  const paths = compare && compare.year === state.compareYear && !state.story ? compare.paths : [];
+  }, [compareTarget, compareRetry]);
+  const activeCompare = compare?.year === compareTarget ? compare : null;
+  const paths = !state.story ? (activeCompare?.paths ?? []) : [];
 
   const visible = useMemo(
     () =>
@@ -383,10 +387,10 @@ function Shell() {
               {state.snapshotYear !== null
                 ? ` · ${t("borders of {year}", { year: fy(state.snapshotYear) })}`
                 : ""}
-              {compare && state.compareYear !== null && (
+              {activeCompare?.paths && (
                 <span className="compare-key">
                   {" "}
-                  · <i /> {fy(state.compareYear)}
+                  · <i /> {fy(activeCompare.year)}
                 </span>
               )}
             </div>
@@ -457,7 +461,7 @@ function Shell() {
               >
                 <option value="">{t("Compare borders…")}</option>
                 {state.snapshotYears
-                  .filter((y) => y !== state.snapshotYear)
+                  .filter((y) => y !== state.snapshotYear || y === state.compareYear)
                   .map((y) => (
                     <option key={y} value={y}>
                       {t("Outline {year}", { year: fy(y) })}
@@ -503,10 +507,18 @@ function Shell() {
         </>
       )}
       <BadgeToast />
-      {state.error && (
+      {(state.error || (!state.story && activeCompare?.paths === null)) && (
         <div className="load-error" role="alert">
-          {t("Some map data failed to load.")}
-          <button className="btn" onClick={() => dispatch({ type: "retry" })}>
+          {state.error
+            ? t("Some map data failed to load.")
+            : t("Comparison borders failed to load.")}
+          <button
+            className="btn"
+            onClick={() => {
+              if (state.error) dispatch({ type: "retry" });
+              else retryCompare((n) => n + 1);
+            }}
+          >
             {t("Retry")}
           </button>
         </div>
@@ -851,7 +863,9 @@ function EventPanel({ id }: { id: string }) {
   if (!e) return null;
   const inMyTour = state.myTour.includes(e.id);
   const share = () => {
-    navigator.clipboard?.writeText(window.location.href).then(
+    const url = new URL(window.location.href);
+    url.hash = buildDeepLink({ year: state.year, eventId: e.id, hidden: state.hiddenCategories });
+    navigator.clipboard?.writeText(url.href).then(
       () => {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1800);

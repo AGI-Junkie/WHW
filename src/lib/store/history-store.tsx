@@ -52,7 +52,7 @@ interface HistoryContextValue {
 const HistoryContext = createContext<HistoryContextValue | null>(null);
 
 /** A failed lazy load records which source failed, so only that error is shown and cleared. */
-function failure(source: DataSource, e: unknown): Action {
+function failure(source: Exclude<DataSource, "snapshot">, e: unknown): Action {
   return { type: "error", source, message: String(e) };
 }
 
@@ -105,10 +105,13 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
       .catch((e: unknown) => dispatch(failure("snapshotIndex", e)));
   }, [state.retry]);
 
+  const failedSnapshot = state.error?.source === "snapshot" ? state.error.year : null;
   // Border snapshot for the current year (latest snapshot ≤ year), fetched lazily and cached.
   useEffect(() => {
     if (state.snapshotYears.length === 0) return;
     const target = pickSnapshotYear(state.year, state.snapshotYears);
+    if (failedSnapshot === target) return;
+    if (failedSnapshot !== null) dispatch({ type: "clearSnapshotError", year: failedSnapshot });
     if (target === state.snapshotYear) {
       wantedSnapshot.current = target;
       return;
@@ -134,9 +137,9 @@ export function HistoryProvider({ children }: { children: ReactNode }) {
       .catch((e: unknown) => {
         if (wantedSnapshot.current !== target) return; // a newer request owns the state now
         wantedSnapshot.current = null; // otherwise the guard above blocks every retry
-        dispatch(failure("snapshot", e));
+        dispatch({ type: "error", source: "snapshot", year: target, message: String(e) });
       });
-  }, [state.year, state.snapshotYears, state.snapshotYear, state.retry]);
+  }, [state.year, state.snapshotYears, state.snapshotYear, state.retry, failedSnapshot]);
 
   // Play loop.
   useEffect(() => {

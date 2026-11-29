@@ -40,7 +40,9 @@ describe("quiz", () => {
     const s = reducer(initialState, { type: "quizStart", seed: 3 });
     expect(reducer(s, { type: "setYear", year: 1500 }).quiz).toBeNull();
     expect(reducer(s, { type: "stepEvent", delta: 1 }).quiz).toBeNull();
-    expect(reducer(s, { type: "select", selection: { kind: "event", id: getEvents()[0]!.id } }).quiz).toBeNull();
+    expect(
+      reducer(s, { type: "select", selection: { kind: "event", id: getEvents()[0]!.id } }).quiz,
+    ).toBeNull();
   });
 
   it("cannot skip a round without guessing", () => {
@@ -56,7 +58,9 @@ describe("my tour", () => {
     const tour = buildMyTour([a!.id, c!.id, b!.id], getEvents())!;
     expect(tour.stops.map((s) => s.eventId)).toEqual([c!.id, b!.id, a!.id]);
     expect(buildMyTour([], getEvents())).toBeNull();
-    const many = getEvents().slice(0, MY_TOUR_MAX + 3).reduce<string[]>((ids, e) => toggleMyTour(ids, e.id), []);
+    const many = getEvents()
+      .slice(0, MY_TOUR_MAX + 3)
+      .reduce<string[]>((ids, e) => toggleMyTour(ids, e.id), []);
     expect(many).toHaveLength(MY_TOUR_MAX);
     expect(toggleMyTour(many, many[0]!)).toHaveLength(MY_TOUR_MAX - 1);
   });
@@ -74,11 +78,16 @@ describe("my tour", () => {
 
   it("keeps only known, unique ids from storage or links", () => {
     const real = getEvents().map((e) => e.id);
-    const s = reducer(initialState, { type: "myTourLoaded", ids: ["no-such-event", real[0]!, real[0]!, ...real.slice(1, 30)] });
+    const s = reducer(initialState, {
+      type: "myTourLoaded",
+      ids: ["no-such-event", real[0]!, real[0]!, ...real.slice(1, 30)],
+    });
     expect(s.myTour[0]).toBe(real[0]);
     expect(s.myTour).not.toContain("no-such-event");
     expect(s.myTour).toHaveLength(MY_TOUR_MAX);
-    expect(reducer(initialState, { type: "myTourLoaded", ids: Array(14).fill("bogus-id") }).myTour).toEqual([]);
+    expect(
+      reducer(initialState, { type: "myTourLoaded", ids: Array(14).fill("bogus-id") }).myTour,
+    ).toEqual([]);
   });
 
   it("ends a playing tour when its stops are edited", () => {
@@ -117,7 +126,9 @@ describe("rate limiter", () => {
 
 describe("rate-limit key", () => {
   it("never trusts the caller-supplied first x-forwarded-for hop", () => {
-    expect(clientKey(new Headers({ "x-real-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6, 2.2.2.2" }))).toBe("1.1.1.1");
+    expect(
+      clientKey(new Headers({ "x-real-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6, 2.2.2.2" })),
+    ).toBe("1.1.1.1");
     expect(clientKey(new Headers({ "x-forwarded-for": "6.6.6.6, 2.2.2.2" }))).toBe("2.2.2.2");
     expect(clientKey(new Headers())).toBe("direct");
   });
@@ -133,11 +144,24 @@ describe("story midpoint", () => {
 
 describe("compare outlines", () => {
   it("turns polygons and multipolygons into one path per ring", () => {
-    const ring = [[0, 0], [1, 0], [1, 1], [0, 0]];
+    const ring: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
     const paths = featureOutlines(
       [
-        { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring, ring] } },
-        { type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: [[ring], [ring]] } },
+        {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "Polygon", coordinates: [ring, ring] },
+        },
+        {
+          type: "Feature",
+          properties: {},
+          geometry: { type: "MultiPolygon", coordinates: [[ring], [ring]] },
+        },
       ],
       "#000",
     );

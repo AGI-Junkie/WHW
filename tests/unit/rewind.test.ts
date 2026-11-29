@@ -2,9 +2,21 @@ import { describe, expect, it } from "vitest";
 import { rewindFeature } from "@/lib/domain/rewind";
 import type { BorderFeature } from "@/lib/data/schemas";
 
-const ccw = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]; // counter-clockwise (RFC 7946 exterior)
+const ccw: [number, number][] = [
+  [0, 0],
+  [10, 0],
+  [10, 10],
+  [0, 10],
+  [0, 0],
+]; // counter-clockwise (RFC 7946 exterior)
 const cw = [...ccw].reverse();
-const hole = [[2, 2], [2, 4], [4, 4], [4, 2], [2, 2]]; // clockwise hole
+const hole: [number, number][] = [
+  [2, 2],
+  [2, 4],
+  [4, 4],
+  [4, 2],
+  [2, 2],
+]; // clockwise hole
 
 describe("rewindFeature", () => {
   it("winds exterior rings clockwise and holes counter-clockwise, as d3-geo expects", () => {

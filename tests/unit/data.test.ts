@@ -3,6 +3,7 @@ import { getEras, getEvents, getEventsIn, getEventsZh, getTours } from "@/lib/da
 import { eraForYear } from "@/lib/domain/eras";
 import { pickSnapshotYear } from "@/lib/domain/snapshot";
 import { SNAPSHOT_YEARS } from "@/lib/data/paths";
+import { BorderSnapshotSchema } from "@/lib/data/schemas";
 import { initialState, reducer } from "@/lib/store/reducer";
 
 describe("curated data", () => {
@@ -74,8 +75,35 @@ describe("curated data", () => {
   });
 });
 
+describe("border data", () => {
+  it("rejects malformed coordinates before drawing a snapshot", () => {
+    const snapshot = (coordinates: unknown) => ({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates } }],
+    });
+    expect(BorderSnapshotSchema.safeParse(snapshot({})).success).toBe(false);
+    expect(
+      BorderSnapshotSchema.safeParse(
+        snapshot([
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0],
+          ],
+        ]),
+      ).success,
+    ).toBe(true);
+  });
+});
+
 describe("data-load errors", () => {
-  const failed = reducer(initialState, { type: "error", source: "snapshot", message: "404" });
+  const failed = reducer(initialState, {
+    type: "error",
+    source: "snapshot",
+    year: 1945,
+    message: "404",
+  });
 
   it("keeps a failure visible until that same load succeeds", () => {
     // The countries list usually lands after the (bigger) border file: it must not hide the failure.

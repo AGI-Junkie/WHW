@@ -64,7 +64,7 @@ function reply(body: WikiSummaryResponse, status = 200): NextResponse {
   });
 }
 
-function upstream(url: string, lang: "en" | "zh"): Promise<Response> {
+function upstream(url: string, lang: "en" | "zh", signal: AbortSignal): Promise<Response> {
   return fetch(url, {
     // zh.wikipedia converts between script variants by Accept-Language; ask for Simplified.
     headers: {
@@ -72,7 +72,7 @@ function upstream(url: string, lang: "en" | "zh"): Promise<Response> {
       Accept: "application/json",
       ...(lang === "zh" ? { "Accept-Language": "zh-cn" } : {}),
     },
-    signal: AbortSignal.timeout(8000),
+    signal,
     // No Next data cache: titles are caller-chosen, and a self-hosted cache keeps every one on disk
     // with no eviction. Browsers and a CDN still cache the reply through Cache-Control.
     cache: "no-store",
@@ -80,7 +80,7 @@ function upstream(url: string, lang: "en" | "zh"): Promise<Response> {
 }
 
 /** The Chinese article linked from an English one, or null when there is none. */
-async function zhTitle(enTitle: string): Promise<string | null> {
+async function zhTitle(enTitle: string, signal: AbortSignal): Promise<string | null> {
   const params = new URLSearchParams({
     action: "query",
     prop: "langlinks",
@@ -89,17 +89,18 @@ async function zhTitle(enTitle: string): Promise<string | null> {
     format: "json",
     titles: enTitle,
   });
-  const res = await upstream(`https://en.wikipedia.org/w/api.php?${params}`, "en");
+  const res = await upstream(`https://en.wikipedia.org/w/api.php?${params}`, "en", signal);
   if (!res.ok) return null;
   const pages = LangLinksSchema.parse(await res.json()).query?.pages ?? {};
   return Object.values(pages)[0]?.langlinks?.[0]?.["*"] ?? null;
 }
 
-async function summary(title: string, lang: "en" | "zh"): Promise<Response> {
+async function summary(title: string, lang: "en" | "zh", signal: AbortSignal): Promise<Response> {
   const host = lang === "zh" ? "zh.wikipedia.org" : "en.wikipedia.org";
   return upstream(
     `https://${host}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}?redirect=true`,
     lang,
+    signal,
   );
 }
 
@@ -114,13 +115,27 @@ export async function GET(req: Request): Promise<NextResponse> {
   if (!parsed.success) return reply({ ok: false, reason: "bad-title" }, 400);
   const lang = LangSchema.parse(params.get("lang"));
   const title = parsed.data;
+  const deadline = AbortSignal.timeout(8000);
+  const optionalStep = () => AbortSignal.any([deadline, AbortSignal.timeout(2500)]);
   try {
-    const zh = lang === "zh" ? await zhTitle(title) : null;
-    let res = zh ? await summary(zh, "zh") : await summary(title, "en");
-    if (zh && !res.ok) res = await summary(title, "en");
-    if (res.status === 404) return reply({ ok: false, reason: "not-found" }, 404);
-    if (!res.ok) return reply({ ok: false, reason: `upstream-${res.status}` }, 502);
-    const data = UpstreamSchema.parse(await res.json());
+    let data: z.infer<typeof UpstreamSchema> | undefined;
+    if (lang === "zh") {
+      try {
+        const zh = await zhTitle(title, optionalStep());
+        if (zh) {
+          const translated = await summary(zh, "zh", optionalStep());
+          if (translated.ok) data = UpstreamSchema.parse(await translated.json());
+        }
+      } catch {
+        // Translation is optional; keep the rest of the request budget for English.
+      }
+    }
+    if (!data) {
+      const res = await summary(title, "en", deadline);
+      if (res.status === 404) return reply({ ok: false, reason: "not-found" }, 404);
+      if (!res.ok) return reply({ ok: false, reason: `upstream-${res.status}` }, 502);
+      data = UpstreamSchema.parse(await res.json());
+    }
     return reply({
       ok: true,
       title: data.title,

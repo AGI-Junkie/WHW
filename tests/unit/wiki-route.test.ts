@@ -92,4 +92,16 @@ describe("/api/wiki/summary", () => {
     expect(await (await call("title=Rome")).json()).toEqual({ ok: false, reason: "static-mode" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("still serves English if the language lookup times out", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("w/api.php")) throw new DOMException("Lookup timed out", "TimeoutError");
+      return upstream();
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await call("title=Rome&lang=zh", "10.0.0.7");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, title: "Rome" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

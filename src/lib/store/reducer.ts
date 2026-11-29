@@ -50,6 +50,9 @@ export interface QuizState {
 
 /** The three lazy loads. A failure stays on screen until that same load succeeds again. */
 export type DataSource = "countries" | "snapshotIndex" | "snapshot";
+type DataFailure = { message: string } & (
+  { source: "snapshot"; year: number } | { source: Exclude<DataSource, "snapshot"> }
+);
 
 export interface HistoryState {
   year: number;
@@ -68,7 +71,7 @@ export interface HistoryState {
   snapshotYear: number | null;
   polygons: BorderFeature[];
   hiddenCategories: Category[];
-  error: { source: DataSource; message: string } | null;
+  error: DataFailure | null;
   /** Bumped by the retry button so the data fetch effects run again. */
   retry: number;
   /** Event ids of the visitor's own tour (persisted per browser, shareable by link). */
@@ -102,7 +105,8 @@ export type Action =
   | { type: "countriesLoaded"; countries: Country[] }
   | { type: "snapshotIndexLoaded"; years: number[] }
   | { type: "snapshotLoaded"; year: number; features: BorderFeature[] }
-  | { type: "error"; source: DataSource; message: string }
+  | ({ type: "error" } & DataFailure)
+  | { type: "clearSnapshotError"; year: number }
   | { type: "retry" }
   | { type: "toggleCategory"; category: Category }
   | { type: "setHiddenCategories"; categories: Category[] }
@@ -369,7 +373,15 @@ export function reducer(s: HistoryState, a: Action): HistoryState {
     case "snapshotLoaded":
       return loaded(s, { snapshotYear: a.year, polygons: a.features }, "snapshot");
     case "error":
-      return { ...s, error: { source: a.source, message: a.message } };
+      return {
+        ...s,
+        error:
+          a.source === "snapshot"
+            ? { source: a.source, year: a.year, message: a.message }
+            : { source: a.source, message: a.message },
+      };
+    case "clearSnapshotError":
+      return s.error?.source === "snapshot" && s.error.year === a.year ? { ...s, error: null } : s;
     case "retry":
       return { ...s, error: null, retry: s.retry + 1 };
     case "toggleCategory":
