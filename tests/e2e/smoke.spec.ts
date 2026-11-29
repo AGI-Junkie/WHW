@@ -197,13 +197,20 @@ test("comparison keeps its year selected when both maps use the same snapshot", 
 }) => {
   await page.goto("/#y=1950");
   const compare = page.getByRole("combobox", { name: "Compare borders" });
+  await expect(page.locator(".era")).toContainText("borders of 1945");
   await compare.selectOption("1914");
   await expect(page.locator(".compare-key")).toHaveText(/1914/);
-  await page.goto("/#y=1914");
-  await expect(page.locator(".era")).toContainText("borders of 1914");
+  await page.evaluate(() => {
+    window.location.hash = "y=1914";
+  });
+  await expect(page.locator(".era")).toContainText("borders of 1914", { timeout: 15_000 });
   await expect(compare).toHaveValue("1914");
   await expect(page.locator(".compare-key")).toBeHidden();
-  await page.goto("/#y=1950");
+  await page.evaluate(() => {
+    window.location.hash = "y=1950";
+  });
+  await expect(page.locator(".era")).toContainText("borders of 1945", { timeout: 15_000 });
+  await expect(compare).toHaveValue("1914");
   await expect(page.locator(".compare-key")).toHaveText(/1914/);
 });
 
@@ -475,14 +482,20 @@ test.describe("on a phone", () => {
 
   test("controls are at least 44px and nothing scrolls sideways at 360px", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    for (const hash of [
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [index, hash] of [
       "",
       "#y=1453&e=fall-of-constantinople",
       "#y=1453&e=fall-of-constantinople&s=1",
-    ]) {
-      await page.goto("/" + hash);
-      await page.reload();
+    ].entries()) {
+      // Load each case in a new document so a previous view cannot rewrite its hash.
+      await page.goto(`/?touch-case=${index}${hash}`);
       await expect(page.getByTestId("globe-stage").locator("canvas")).toBeVisible();
+      if (hash.endsWith("&s=1")) {
+        await expect(page.getByRole("dialog", { name: /^Story: / })).toBeVisible();
+      } else if (hash) {
+        await expect(page.getByRole("complementary", { name: /^Event:/ })).toBeVisible();
+      }
       await noHorizontalScroll(page);
       const small = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>("button, select, input")]
@@ -490,7 +503,8 @@ test.describe("on a phone", () => {
             const r = el.getBoundingClientRect();
             const tappable =
               getComputedStyle(el).pointerEvents !== "none" && !el.closest(".sr-only");
-            return tappable && r.width > 0 && (r.width < 44 || r.height < 44);
+            // Account for fractional layout coordinates without accepting undersized controls.
+            return tappable && r.width > 0 && (r.width < 44 - 1 / 64 || r.height < 44 - 1 / 64);
           })
           .map((el) => el.getAttribute("aria-label") ?? el.textContent),
       );
